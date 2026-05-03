@@ -21,8 +21,20 @@ const userSchema = new mongoose.Schema(
     },
     rol: {
       type: String,
+      required: false,
+      default: null,
+      enum: ["SUPERADMIN", "TECNICO", "TRABAJADOR", "PARTICULAR", null],
+    },
+    status: {
+      type: String,
       required: true,
-      enum: ["SUPERADMIN", "TECNICO", "TRABAJADOR", "PARTICULAR"],
+      enum: ["PENDING", "ACTIVE", "REJECTED"],
+      default: "ACTIVE",
+    },
+    tipo_solicitado: {
+      type: String,
+      enum: ["EMPRESA", "PARTICULAR", null],
+      default: null,
     },
     id_empresa: {
       type: mongoose.Schema.Types.ObjectId,

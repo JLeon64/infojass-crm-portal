@@ -12,12 +12,12 @@ const login = async (req, res) => {
         .status(400)
         .json({ error: "Email y contraseña son obligatorios y no pueden estar vacíos." });
     }
-    
+
     email = email.trim();
     password = password.trim();
 
-    // Búsqueda en Mongoose
-    const usuario = await User.findOne({ email });
+    // Búsqueda en Mongoose con empresa poblada
+    const usuario = await User.findOne({ email }).populate("id_empresa");
     if (!usuario) {
       return res
         .status(401)
@@ -30,6 +30,15 @@ const login = async (req, res) => {
       return res
         .status(401)
         .json({ error: "Usuario o contraseña incorrectos." });
+    }
+
+    // Bloquear acceso si la cuenta no está activa
+    if (usuario.status !== "ACTIVE") {
+      const msg =
+        usuario.status === "PENDING"
+          ? "Tu solicitud de acceso está pendiente de aprobación por el administrador."
+          : "Tu solicitud de acceso fue rechazada. Contacta con el administrador para más información.";
+      return res.status(403).json({ error: msg });
     }
 
     // El Ticket de PASETO
@@ -52,6 +61,9 @@ const login = async (req, res) => {
         email: usuario.email,
         rol: usuario.rol,
         name: usuario.name,
+        empresa: usuario.id_empresa
+          ? { nombre: usuario.id_empresa.nombre, referencia: usuario.id_empresa.referencia }
+          : null,
       },
     });
   } catch (error) {
@@ -60,4 +72,78 @@ const login = async (req, res) => {
   }
 };
 
-module.exports = { login };
+const register = async (req, res) => {
+  try {
+    let { email, password, name, tipo_solicitado } = req.body;
+
+    // Validaciones básicas
+    if (!email || !password || !name || !tipo_solicitado) {
+      return res.status(400).json({
+        error: "Email, contraseña, nombre y tipo de cuenta son obligatorios.",
+      });
+    }
+
+    email = email.trim().toLowerCase();
+    name = name.trim();
+
+    if (!["EMPRESA", "PARTICULAR"].includes(tipo_solicitado)) {
+      return res.status(400).json({
+        error: "El tipo de cuenta debe ser 'EMPRESA' o 'PARTICULAR'.",
+      });
+    }
+
+    if (password.length < 8) {
+      return res.status(400).json({
+        error: "La contraseña debe tener al menos 8 caracteres.",
+      });
+    }
+
+    // Comprobar si el email ya existe
+    const existingUser = await User.findOne({ email });
+    if (existingUser) {
+      if (existingUser.status === "REJECTED") {
+        // Cuenta rechazada: resetear y volver a poner en PENDING
+        existingUser.password = await bcrypt.hash(password, 10);
+        existingUser.name = name;
+        existingUser.tipo_solicitado = tipo_solicitado;
+        existingUser.status = "PENDING";
+        existingUser.rol = null;
+        await existingUser.save();
+        return res.status(201).json({
+          message: "Solicitud enviada correctamente. Recibirás un email cuando el administrador revise tu solicitud.",
+        });
+      }
+      if (existingUser.status === "PENDING") {
+        return res.status(409).json({
+          error: "Ya tienes una solicitud pendiente de aprobación con este email.",
+        });
+      }
+      return res.status(409).json({
+        error: "Ya existe una cuenta activa con ese email.",
+      });
+    }
+
+    const encryptedPass = await bcrypt.hash(password, 10);
+
+    const newUser = new User({
+      email,
+      password: encryptedPass,
+      name,
+      rol: null,
+      status: "PENDING",
+      tipo_solicitado,
+    });
+
+    await newUser.save();
+
+    return res.status(201).json({
+      message:
+        "Solicitud enviada correctamente. Recibirás un email cuando el administrador revise tu solicitud.",
+    });
+  } catch (error) {
+    console.error("Error en registro:", error);
+    return res.status(500).json({ error: "Error interno del servidor." });
+  }
+};
+
+module.exports = { login, register };

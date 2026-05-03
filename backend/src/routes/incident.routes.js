@@ -3,7 +3,7 @@ const incidentRoutes = express.Router();
 const {
   newIncident,
   getIncidents,
-  updateIncident
+  updateIncident,
 } = require("../controllers/incident.controller");
 const { verifyToken } = require("../middlewares/auth.middleware");
 const upload = require("../middlewares/upload.middleware");

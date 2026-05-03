@@ -16,39 +16,106 @@ import {
   InputRightElement,
   IconButton,
   Icon,
+  Select,
+  Divider,
+  HStack,
+  Alert,
+  AlertIcon,
+  useColorMode,
 } from "@chakra-ui/react";
-import { FiEye, FiEyeOff, FiArrowLeft } from "react-icons/fi";
+import { useColors } from "../hooks/useColors";
+import {
+  FiEye,
+  FiEyeOff,
+  FiArrowLeft,
+  FiUserPlus,
+  FiLogIn,
+  FiSun,
+  FiMoon,
+} from "react-icons/fi";
 import api from "../services/api";
 
 function Login() {
+  const [view, setView] = useState("login"); // "login" | "register"
+
+  // Login state
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+
+  const [loginError, setLoginError] = useState("");
+
+  // Register state
+  const [regName, setRegName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [regPasswordConfirm, setRegPasswordConfirm] = useState("");
+  const [regTipo, setRegTipo] = useState("PARTICULAR");
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [isRegistering, setIsRegistering] = useState(false);
+
   const toast = useToast();
+
+  const {
+    bgWhite,
+    bgGray50,
+    bgBlue50,
+    textGray700,
+    textGray500,
+    textGray400,
+    textBlue700,
+    borderGray100,
+    borderBlue100,
+    hoverBg,
+  } = useColors();
+
   const navigate = useNavigate();
+  const { colorMode, toggleColorMode } = useColorMode();
 
   const handleTogglePassword = () => setShowPassword(!showPassword);
 
+  const switchView = (newView) => {
+    setView(newView);
+    setLoginError("");
+    // Reset forms
+    setEmail("");
+    setPassword("");
+    setShowPassword(false);
+    setRegName("");
+    setRegEmail("");
+    setRegPassword("");
+    setRegPasswordConfirm("");
+    setRegTipo("PARTICULAR");
+    setShowRegPassword(false);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setLoginError("");
     setIsLoading(true);
     try {
-      const response = await api.post("/login", {
-        email: email,
-        password: password,
-      });
+      const response = await api.post("/login", { email, password });
 
       const token = response.data.token;
       localStorage.setItem("token", token);
 
-      const userRole =
-        response.data.usuario?.rol || response.data?.rol || "PARTICULAR";
-      const userName =
-        response.data.usuario?.name || response.data?.name || "Usuario";
+      const userRole = response.data.usuario?.rol || "PARTICULAR";
+      const userName = response.data.usuario?.name || "Usuario";
+      const empresa = response.data.usuario?.empresa;
 
       localStorage.setItem("userRole", userRole);
       localStorage.setItem("userName", userName);
+      if (empresa?.nombre) {
+        localStorage.setItem(
+          "userEmpresa",
+          empresa.referencia
+            ? `${empresa.referencia} — ${empresa.nombre}`
+            : empresa.nombre,
+        );
+      } else {
+        localStorage.removeItem("userEmpresa");
+      }
 
       toast({
         title: "¡Bienvenido/a!",
@@ -63,41 +130,382 @@ function Login() {
     } catch (error) {
       const errorMsg =
         error.response?.data?.error || "Error al conectar con el servidor";
-
-      toast({
-        title: "Fallo de Acceso",
-        description: errorMsg,
-        status: "error",
-        duration: 3000,
-        isClosable: true,
-        position: "top-right",
-      });
+      setLoginError(errorMsg);
     } finally {
       setIsLoading(false);
     }
   };
 
+  const handleRegister = async (e) => {
+    e.preventDefault();
+
+    if (regPassword !== regPasswordConfirm) {
+      toast({
+        title: "Las contraseñas no coinciden",
+        status: "warning",
+        position: "top-right",
+      });
+      return;
+    }
+    if (regPassword.length < 8) {
+      toast({
+        title: "La contraseña debe tener al menos 8 caracteres",
+        status: "warning",
+        position: "top-right",
+      });
+      return;
+    }
+
+    setIsRegistering(true);
+    try {
+      await api.post("/register", {
+        email: regEmail.trim().toLowerCase(),
+        password: regPassword,
+        name: regName.trim(),
+        tipo_solicitado: regTipo,
+      });
+
+      toast({
+        title: "¡Solicitud enviada!",
+        description:
+          "Tu cuenta quedará activa una vez que el administrador la apruebe. Recibirás un email con la resolución.",
+        status: "success",
+        duration: 8000,
+        isClosable: true,
+        position: "top-right",
+      });
+
+      switchView("login");
+    } catch (error) {
+      const errorMsg =
+        error.response?.data?.error || "Error al enviar la solicitud";
+      toast({
+        title: "Error en el registro",
+        description: errorMsg,
+        status: "error",
+        duration: 4000,
+        isClosable: true,
+        position: "top-right",
+      });
+    } finally {
+      setIsRegistering(false);
+    }
+  };
+
+  const loginForm = (
+    <form onSubmit={handleSubmit}>
+      <VStack spacing={5}>
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            E-Mail
+          </FormLabel>
+          <Input
+            type="email"
+            placeholder="tu@email.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            bg={bgGray50}
+            border="none"
+            _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+            py={6}
+            borderRadius="lg"
+          />
+        </FormControl>
+
+        <FormControl isRequired>
+          <Box
+            display="flex"
+            justifyContent="space-between"
+            alignItems="center"
+            mb={2}
+          >
+            <FormLabel fontWeight="600" color={textGray700} mb={0}>
+              Contraseña
+            </FormLabel>
+          </Box>
+          <InputGroup>
+            <Input
+              type={showPassword ? "text" : "password"}
+              placeholder="••••••••"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              bg={bgGray50}
+              border="none"
+              _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+              py={6}
+              borderRadius="lg"
+            />
+            <InputRightElement h="100%">
+              <IconButton
+                variant="unstyled"
+                icon={
+                  <Icon
+                    as={showPassword ? FiEyeOff : FiEye}
+                    color={textGray500}
+                  />
+                }
+                onClick={handleTogglePassword}
+                aria-label="Toggle password visibility"
+                _focus={{ outline: "none" }}
+              />
+            </InputRightElement>
+          </InputGroup>
+        </FormControl>
+
+        {loginError && (
+          <Alert status="error" borderRadius="lg" fontSize="sm">
+            <AlertIcon />
+            {loginError}
+          </Alert>
+        )}
+
+        <Button
+          type="submit"
+          colorScheme="blue"
+          width="full"
+          size="lg"
+          py={7}
+          mt={4}
+          borderRadius="lg"
+          fontSize="md"
+          fontWeight="bold"
+          isLoading={isLoading}
+          loadingText="Accediendo..."
+          leftIcon={<FiLogIn />}
+          boxShadow="0px 8px 15px rgba(66, 153, 225, 0.3)"
+          _hover={{
+            transform: "translateY(-2px)",
+            boxShadow: "0px 12px 20px rgba(66, 153, 225, 0.4)",
+          }}
+          transition="all 0.2s"
+        >
+          Entrar al Portal
+        </Button>
+
+        <HStack w="full" align="center">
+          <Divider />
+          <Text fontSize="sm" color={textGray400} whiteSpace="nowrap">
+            ¿Eres nuevo?
+          </Text>
+          <Divider />
+        </HStack>
+
+        <Button
+          variant="outline"
+          colorScheme="blue"
+          width="full"
+          size="md"
+          borderRadius="lg"
+          leftIcon={<FiUserPlus />}
+          onClick={() => switchView("register")}
+          _hover={{ bg: hoverBg }}
+        >
+          Crear Cuenta
+        </Button>
+      </VStack>
+    </form>
+  );
+
+  const registerForm = (
+    <form onSubmit={handleRegister}>
+      <VStack spacing={4}>
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            Nombre completo
+          </FormLabel>
+          <Input
+            placeholder="Juan García López"
+            value={regName}
+            onChange={(e) => setRegName(e.target.value)}
+            bg={bgGray50}
+            border="none"
+            _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+            py={6}
+            borderRadius="lg"
+          />
+        </FormControl>
+
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            E-Mail
+          </FormLabel>
+          <Input
+            type="email"
+            placeholder="tu@email.com"
+            value={regEmail}
+            onChange={(e) => setRegEmail(e.target.value)}
+            bg={bgGray50}
+            border="none"
+            _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+            py={6}
+            borderRadius="lg"
+          />
+        </FormControl>
+
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            Tipo de cuenta
+          </FormLabel>
+          <Select
+            value={regTipo}
+            onChange={(e) => setRegTipo(e.target.value)}
+            bg={bgGray50}
+            border="none"
+            _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+            h="12"
+            borderRadius="lg"
+          >
+            <option value="PARTICULAR">Particular</option>
+            <option value="EMPRESA">Empresa</option>
+          </Select>
+        </FormControl>
+
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            Contraseña
+          </FormLabel>
+          <InputGroup>
+            <Input
+              type={showRegPassword ? "text" : "password"}
+              placeholder="Mínimo 8 caracteres"
+              value={regPassword}
+              onChange={(e) => setRegPassword(e.target.value)}
+              bg={bgGray50}
+              border="none"
+              _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+              py={6}
+              borderRadius="lg"
+            />
+            <InputRightElement h="100%">
+              <IconButton
+                variant="unstyled"
+                icon={
+                  <Icon
+                    as={showRegPassword ? FiEyeOff : FiEye}
+                    color={textGray500}
+                  />
+                }
+                onClick={() => setShowRegPassword(!showRegPassword)}
+                aria-label="Toggle password visibility"
+                _focus={{ outline: "none" }}
+              />
+            </InputRightElement>
+          </InputGroup>
+        </FormControl>
+
+        <FormControl isRequired>
+          <FormLabel fontWeight="600" color={textGray700}>
+            Confirmar Contraseña
+          </FormLabel>
+          <Input
+            type="password"
+            placeholder="Repite la contraseña"
+            value={regPasswordConfirm}
+            onChange={(e) => setRegPasswordConfirm(e.target.value)}
+            bg={bgGray50}
+            border="none"
+            _focus={{ bg: bgWhite, ring: 2, ringColor: "blue.400" }}
+            py={6}
+            borderRadius="lg"
+          />
+        </FormControl>
+
+        <Box
+          w="full"
+          p={3}
+          bg={bgBlue50}
+          borderRadius="md"
+          border="1px solid"
+          borderColor={borderBlue100}
+        >
+          <Text fontSize="xs" color={textBlue700} textAlign="center">
+            Tu solicitud quedará <strong>pendiente de aprobación</strong> por el
+            administrador. Recibirás un email cuando sea revisada.
+          </Text>
+        </Box>
+
+        <Button
+          type="submit"
+          colorScheme="blue"
+          width="full"
+          size="lg"
+          py={7}
+          mt={2}
+          borderRadius="lg"
+          fontSize="md"
+          fontWeight="bold"
+          isLoading={isRegistering}
+          loadingText="Enviando solicitud..."
+          leftIcon={<FiUserPlus />}
+          boxShadow="0px 8px 15px rgba(66, 153, 225, 0.3)"
+          _hover={{
+            transform: "translateY(-2px)",
+            boxShadow: "0px 12px 20px rgba(66, 153, 225, 0.4)",
+          }}
+          transition="all 0.2s"
+        >
+          Enviar Solicitud
+        </Button>
+
+        <Button
+          variant="ghost"
+          colorScheme="gray"
+          width="full"
+          onClick={() => switchView("login")}
+          leftIcon={<FiArrowLeft />}
+        >
+          Volver al inicio de sesión
+        </Button>
+      </VStack>
+    </form>
+  );
+
   return (
-    <Flex w="100vw" minH="100vh" bg="gray.50">
+    <Flex w="100vw" minH="100vh" bg={bgGray50}>
       {/* Botón flotante para volver atrás */}
       <IconButton
         as={Link}
         to="/"
         icon={<FiArrowLeft />}
         variant="solid"
-        colorScheme="white"
+        bg={{ base: bgWhite, lg: "whiteAlpha.300" }}
+        color={{ base: "blue.600", lg: "white" }}
+        boxShadow={{ base: "md", lg: "none" }}
         position="absolute"
-        top={10}
-        left={10}
+        top={{ base: 4, lg: 10 }}
+        left={{ base: 4, lg: 10 }}
         fontSize="2xl"
         borderRadius="full"
-        _hover={{ bg: "blue.500", transform: "translateX(-4px)" }}
+        _hover={{
+          bg: "blue.500",
+          color: "white",
+          transform: "translateX(-4px)",
+        }}
         transition="all 0.2s"
         zIndex="10"
         aria-label="Volver al inicio"
       />
 
-      {/* MITAD IZQUIERDA - IMAGEN O PATRÓN */}
+      {/* Botón flotante para cambiar tema */}
+      <IconButton
+        icon={colorMode === "dark" ? <FiSun /> : <FiMoon />}
+        variant="solid"
+        bg={{ base: bgWhite, lg: "whiteAlpha.300" }}
+        color={{ base: "blue.600", lg: "white" }}
+        boxShadow={{ base: "md", lg: "none" }}
+        position="absolute"
+        top={{ base: 4, lg: 10 }}
+        right={{ base: 4, lg: 10 }}
+        fontSize="xl"
+        borderRadius="full"
+        _hover={{ bg: "blue.500", color: "white" }}
+        transition="all 0.2s"
+        zIndex="10"
+        aria-label="Alternar tema"
+        onClick={toggleColorMode}
+      />
+
+      {/* MITAD IZQUIERDA */}
       <Box
         flex="1"
         display={{ base: "none", lg: "block" }}
@@ -126,117 +534,45 @@ function Login() {
             Infojass
           </Heading>
           <Text color="blue.100" fontSize="lg">
-            Gestión eficiente y resolución rápida de tus incidencias informáticas.
+            Gestión eficiente y resolución rápida de tus incidencias
+            informáticas.
           </Text>
         </Box>
       </Box>
 
-      {/* MITAD DERECHA - FORMULARIO LOGIN */}
+      {/* FORMULARIO */}
       <Box
         flex="1"
         display="flex"
         alignItems="center"
         justifyContent="center"
         p={8}
+        overflowY="auto"
       >
         <Box
           w="100%"
           maxW="md"
-          bg="white"
+          bg={bgWhite}
           p={10}
           borderRadius="2xl"
           boxShadow="2xl"
           border="1px solid"
-          borderColor="gray.100"
+          borderColor={borderGray100}
+          my={8}
         >
           <VStack spacing={8} align="stretch">
             <Box textAlign="center">
-              <Heading size="xl" color="blue.700" mb={2}>
-                Bienvenido
+              <Heading size="xl" color={textBlue700} mb={2}>
+                {view === "login" ? "Bienvenido" : "Crear Cuenta"}
               </Heading>
-              <Text color="gray.500">Accede a tu cuenta de cliente</Text>
+              <Text color={textGray500}>
+                {view === "login"
+                  ? "Accede a tu cuenta de cliente"
+                  : "Solicita acceso al portal de clientes"}
+              </Text>
             </Box>
 
-            <form onSubmit={handleSubmit}>
-              <VStack spacing={5}>
-                <FormControl isRequired>
-                  <FormLabel fontWeight="600" color="gray.700">
-                    E-Mail
-                  </FormLabel>
-                  <Input
-                    type="email"
-                    placeholder="tu@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    bg="gray.50"
-                    border="none"
-                    _focus={{ bg: "white", ring: 2, ringColor: "blue.400" }}
-                    py={6}
-                    borderRadius="lg"
-                  />
-                </FormControl>
-
-                <FormControl isRequired>
-                  <Box display="flex" justifyContent="space-between" alignItems="center" mb={2}>
-                    <FormLabel fontWeight="600" color="gray.700" mb={0}>
-                      Contraseña
-                    </FormLabel>
-                    <Text as="a" href="#" fontSize="sm" color="blue.500" _hover={{ textDecoration: "underline" }}>
-                      ¿Olvidaste tu contraseña?
-                    </Text>
-                  </Box>
-                  <InputGroup>
-                    <Input
-                      type={showPassword ? "text" : "password"}
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      bg="gray.50"
-                      border="none"
-                      _focus={{ bg: "white", ring: 2, ringColor: "blue.400" }}
-                      py={6}
-                      borderRadius="lg"
-                    />
-                    <InputRightElement h="100%">
-                      <IconButton
-                        variant="unstyled"
-                        icon={<Icon as={showPassword ? FiEyeOff : FiEye} color="gray.500" />}
-                        onClick={handleTogglePassword}
-                        aria-label="Toggle password visibility"
-                        _focus={{ outline: "none" }}
-                      />
-                    </InputRightElement>
-                  </InputGroup>
-                </FormControl>
-
-                <Button
-                  type="submit"
-                  colorScheme="blue"
-                  width="full"
-                  size="lg"
-                  py={7}
-                  mt={4}
-                  borderRadius="lg"
-                  fontSize="md"
-                  fontWeight="bold"
-                  isLoading={isLoading}
-                  boxShadow="0px 8px 15px rgba(66, 153, 225, 0.3)"
-                  _hover={{ transform: "translateY(-2px)", boxShadow: "0px 12px 20px rgba(66, 153, 225, 0.4)" }}
-                  transition="all 0.2s"
-                >
-                  Entrar al Portal
-                </Button>
-
-                {/* Developer Note */}
-                <Box mt={4} width="100%" p={4} bg="blue.50" borderRadius="md" border="1px dashed" borderColor="blue.200">
-                  <Text fontSize="xs" color="blue.700" textAlign="center" fontWeight="medium">
-                    Datos de la plantilla:<br/>
-                    <strong>Email:</strong> superadmin@infojass.net<br/>
-                    <strong>Pass:</strong> password
-                  </Text>
-                </Box>
-              </VStack>
-            </form>
+            {view === "login" ? loginForm : registerForm}
           </VStack>
         </Box>
       </Box>

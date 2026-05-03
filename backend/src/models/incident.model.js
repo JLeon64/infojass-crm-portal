@@ -41,6 +41,10 @@ const IncidentModel = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    imagePath: {
+      type: String,
+      default: null,
+    },
   },
   {
     timestamps: true,

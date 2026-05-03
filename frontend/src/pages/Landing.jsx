@@ -1,4 +1,5 @@
 import { Box, useColorModeValue } from "@chakra-ui/react";
+import { useLandingColors } from "../hooks/useLandingColors";
 import Header from "../components/Landing/Header";
 import Hero from "../components/Landing/Hero";
 import TrustBar from "../components/Landing/TrustBar";
@@ -15,13 +16,13 @@ import CookieBanner from "../components/Landing/CookieBanner";
 import "../assets/css/animations.css";
 
 export default function Landing() {
-  const bg = useColorModeValue("gray.50", "gray.900");
-  const color = useColorModeValue("gray.900", "gray.50");
+  const { pageBackground: bg } = useLandingColors();
+  const color = useColorModeValue("gray.900", "gray.50"); // ligeramente off-white
 
   return (
-    <Box 
-      bg={bg} 
-      color={color} 
+    <Box
+      bg={bg}
+      color={color}
       fontFamily="'Inter', sans-serif"
       minH="100vh"
       transition="background-color 0.2s, color 0.2s"
